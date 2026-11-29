@@ -598,6 +598,16 @@
   .fg-flare-tips{margin-top:9px;font-size:12.5px;line-height:1.45;color:var(--ink-dim);display:flex;flex-direction:column;gap:4px}
   .fg-flare-tips b{color:var(--ink)}
   .fg-flare-note{color:var(--ember);font-size:12px}
+  .fg-flare-sum{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:var(--ink)}
+  .fg-flare-min .fg-flare-note{margin-top:4px}
+  .fg-flare-edit{flex:0 0 auto;min-height:36px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-size:12.5px;font-weight:700}
+  .fg-flare .fg-flare-chips{margin-top:8px}
+  .fg-plan-go{margin-top:10px;width:100%;min-height:48px;border:none;border-radius:12px;background:var(--ember);color:#1a140a;font-weight:800;font-size:15px}
+  .fg-plan-go:active{transform:scale(.98)}
+  .fg-min-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 10px}
+  .fg-min-chip{min-height:38px;padding:6px 13px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink-dim);font-weight:700;font-size:12.5px}
+  .fg-min-chip.on{border-color:var(--ember);color:var(--ink);background:rgba(217,164,65,.14)}
+  .fg-min-auto{font-size:11.5px;color:var(--ink-faint)}
   .fg-care-safe{margin:8px 0;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--ember);border-radius:9px;background:rgba(217,164,65,.06);color:var(--ink-dim);font-size:12.5px;line-height:1.45}
   .fg-plan{margin:10px 0 4px;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
   .fg-plan-head{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;color:var(--ink);font-size:14px}
@@ -2501,7 +2511,7 @@ const SUBNAV={
  shop:[['offerings','🌿 Offerings'],['desires','✨ Desires'],['rewards','🎁 Rewards']]
 };
 const SUB_DEFAULT={character:'hero',virtues:'bloom',skills:'lines',quests:'active',shop:'rewards'};
-const BUILD='2026.11.29-r471';
+const BUILD='2026.11.29-r472';
 try{ document.documentElement.setAttribute('data-build',BUILD); console.log('Codex build',BUILD); }catch(e){}
 let subSel={};
 function subCur(p){ return subSel[p]||SUB_DEFAULT[p]||SUBNAV[p][0][0]; }
@@ -4159,6 +4169,7 @@ const F_CARE_SWAP={ lowback:F_BACK_SWAP, sciatica:F_BACK_SWAP, groin:{
   "Cossack Squats (BW)":{ex:"Step-Ups (BW)",target:"10/side",unit:"reps",bw:true,note:"🩹 Groin care — straight-line step-ups replace lateral work"},
 } };
 const F_CARE_STANDIN={
+  gymLower:[{ex:"Barbell Glute Bridge",target:"8-10",unit:"reps",bw:false}],
   lower:[{ex:"Glute Bridge",target:"12",unit:"reps",bw:true},{ex:"Clamshells",target:"12/side",unit:"reps",bw:true},{ex:"Side Lying Leg Lifts",target:"12/side",unit:"reps",bw:true},{ex:"Glute Bridge March",target:"8/side",unit:"reps",bw:true},{ex:"Dead Bug",target:"8/side",unit:"reps",bw:true},{ex:"Bird Dog",target:"6/side",unit:"reps",bw:true},{ex:"Side Plank",target:"20s/side",unit:"sec",bw:true},{ex:"Standing Pallof Press",target:"10/side",unit:"reps",bw:true}],
   upper:[{ex:"Band Pull Aparts",target:"15",unit:"reps",bw:true},{ex:"Band External Rotation",target:"12/side",unit:"reps",bw:true},{ex:"Banded Face Pulls",target:"15",unit:"reps",bw:true},{ex:"Prone W Raises",target:"12",unit:"reps",bw:true},{ex:"Dead Bug",target:"8/side",unit:"reps",bw:true},{ex:"Bird Dog",target:"6/side",unit:"reps",bw:true},{ex:"Side Plank",target:"20s/side",unit:"sec",bw:true},{ex:"Standing Pallof Press",target:"10/side",unit:"reps",bw:true}],
   gymPush:[{ex:"DB Floor Press",target:"8-10",unit:"reps",bw:false}],
@@ -4183,14 +4194,17 @@ function fgFlaresOn(){ return F_FLARES.filter(x=>fgCareOn(x.k)); }
 function fgRunPaused(){ return fgFlaresOn().some(x=>x.run); }
 function fgCareRisky(nm){ const st=fgStress(nm); return fgFlaresOn().some(x=>(x.list&&x.list.indexOf(nm)>=0) || x.avoid.some(t=>st.indexOf(t)>=0)); }
 function fgCareSwap(base,banned,used){ for(const x of fgFlaresOn()){ const sw=(F_CARE_SWAP[x.k]||{})[base]; if(sw && !fgCareRisky(sw.ex) && (banned||[]).indexOf(sw.ex)<0 && !(used&&used.has(sw.ex))) return sw; } return null; }
-function fgCareStandIn(ctx,banned,used){ const L=ctx&&ctx.lower?F_CARE_STANDIN.lower:((ctx&&ctx.travel)?[]:(ctx&&ctx.fam==='Push'?F_CARE_STANDIN.gymPush:F_CARE_STANDIN.gymPull)).concat(F_CARE_STANDIN.upper);
+function fgCareStandIn(ctx,banned,used){ const L=ctx&&ctx.lower?((ctx.travel?[]:F_CARE_STANDIN.gymLower).concat(F_CARE_STANDIN.lower)):((ctx&&ctx.travel)?[]:(ctx&&ctx.fam==='Push'?F_CARE_STANDIN.gymPush:F_CARE_STANDIN.gymPull)).concat(F_CARE_STANDIN.upper);
   for(const c of L){ if(!fgCareRisky(c.ex) && (banned||[]).indexOf(c.ex)<0 && !(used&&used.has(c.ex))) return Object.assign({note:'🩹 Flare-up stand-in — gentle, pain-free range'},c); } return null; }
+function fgMinChips(cur){ return '<div class="fg-min-chips">'+[20,30,45,60].map(m=>'<button class="fg-min-chip'+(String(cur)===String(m)?' on':'')+'" data-fgmins="'+m+'">'+m+' min</button>').join('')+'<span class="fg-min-auto">or leave blank — time is logged automatically</span></div>'; }
+function fgNextHint(){ try{ const f=fgState(); if(f.focus!=='Rebuild') return ''; const n=fgWeekPlan(f.sessions).next; return n?' · next: '+(n==='Walk'?'an easy walk':n==='Relief'?'Relief':n):' · all done today'; }catch(e){ return ''; } }
 function fgToggleFlare(k){ const f=fgState(); if(!F_FLARE_BY[k]) return; f.care=f.care||{}; f.care[k]=!f.care[k];
   f.flareLog=f.flareLog||[]; f.flareLog.push({area:k,on:f.care[k],date:today()}); if(f.flareLog.length>500) f.flareLog=f.flareLog.slice(-500);
+  fgFlareOpen=true;
   toast(f.care[k]?'🩹 '+F_FLARE_BY[k].n+' flare-up on':'✓ '+F_FLARE_BY[k].n+' cleared', f.care[k]?'Workouts adjust around it from now on':'Full movements are back'); commit(); }
 function fgSetRecFlow(a){ a.actDone={}; a.flow=null; if(a.mode==='Flare Relief Flow'){ a.activation='Relief Flow'; a.flow=fgReliefFlow(); } else a.activation=F_ACTIVATIONS[a.mode]?a.mode:null; }
 function fgReliefFlow(){ const on=fgFlaresOn(); if(!on.length) return (F_ACTIVATIONS['Gentle Yoga Flow']||[]).slice();
-  const out=[["Belly breathing — slow, into the sore area","60s"]], seen={}; on.forEach(x=>(F_RELIEF[x.k]||[]).forEach(it=>{ if(!seen[it[0]]){ seen[it[0]]=1; out.push(it); } })); out.push(["Easy walk to finish","10 min"]); return out; }
+  const out=[["Belly breathing — slow, into the sore area","60s"]], seen={}; const cap=on.length>=3?3:99; on.forEach(x=>(F_RELIEF[x.k]||[]).slice(0,cap).forEach(it=>{ if(!seen[it[0]]){ seen[it[0]]=1; out.push(it); } })); out.push(["Easy walk to finish","10 min"]); return out; }
 function fgActs(name){ if(name==='Relief Flow'){ const a=fgState().active; return (a&&a.flow)||fgReliefFlow(); }
   return (F_ACTIVATIONS[name]||[]).filter(x=>!fgFlaresOn().some(fl=>F_CARE_ACT_SKIP[fl.k].test(x[0]))); }
 const F_FOCUS_MODES = {
@@ -4277,7 +4291,7 @@ function fgPlanCardHtml(){ const f=fgState(), p=fgWeekPlan(f.sessions);
     +'<div class="fg-plan-row">'+fam('Leg')+fam('Push')+fam('Pull')+'</div>'
     +'<div class="fg-plan-row"><span>🚶 Walks <b>'+p.walks+'/'+p.walkGoal+'</b>'+(p.walkMin?' · '+p.walkMin+' min':'')+(p.walkToday?' · today ✓':'')+'</span>'
     +(fgFlaresOn().length?'<span>🧘 Relief '+(p.reliefToday?'today ✓':'— not yet today')+'</span>':'')+'</div>'
-    +'<div class="fg-plan-today">Today: '+todayTxt+'</div></div>';
+    +'<div class="fg-plan-today">Today: '+todayTxt+'</div>'+(p.next?'<button class="fg-plan-go" data-fgstart="'+esc(p.next)+'">▶ Start '+esc(p.next==='Relief'?'Relief flow':p.next)+'</button>':'')+'</div>';
   return h; }
 function fgNextKey(f,dots){ if(f&&f.focus==='Rebuild') return fgWeekPlan(f.sessions).next; return Object.keys(dots||{}).find(k=>dots[k]==='blue')||null; }
 /* Flare-up history: what was trained in the 3 days before each flare started,
@@ -4295,8 +4309,12 @@ function fgFlareHistoryHtml(f){ const I=fgFlareInsights(f); if(!I.events.length)
   h+=I.events.slice(0,6).map(ev=>'<div class="fg-hist"><div class="fg-hist-date">'+esc(ev.date.slice(5))+'</div><div class="fg-hist-main"><span class="fg-hist-type">'+esc((F_FLARE_BY[ev.area]||{n:ev.area}).n)+'</span>'+(ev.after?' <span class="fg-hist-detail">after '+esc(ev.after.type)+' ('+esc(ev.after.date.slice(5))+')</span>':'')+'</div></div>').join('');
   const c=Object.keys(I.counts); if(c.length) h+='<div class="fg-ex-note">Last 90 days: '+c.map(k=>esc((F_FLARE_BY[k]||{n:k}).n)+' ×'+I.counts[k]).join(' · ')+'</div>';
   return h; }
-function fgCareHtml(){ const on=fgFlaresOn();
-  let h='<div class="fg-flare"><div class="fg-flare-lab">🩹 Flare-ups — tap anything that\u2019s bothering you</div><div class="fg-flare-chips">'
+let fgFlareOpen=null;
+function fgFlarePanelOpen(){ return (fgFlareOpen==null)?!fgFlaresOn().length:fgFlareOpen; }
+function fgCareHtml(){ const on=fgFlaresOn(); const open=fgFlarePanelOpen();
+  if(!open) return '<div class="fg-flare fg-flare-min"><div class="fg-flare-sum"><span>🩹 '+(on.length?esc(on.map(x=>x.n).join(' · ')):'No flare-ups')+'</span><button class="fg-flare-edit" data-fgflareedit="1">'+(on.length?'Edit':'Add')+'</button></div>'
+    +(on.length?'<div class="fg-flare-note">Workouts, warm-ups &amp; Relief adjusted'+(fgRunPaused()?' · runs &amp; sprints paused':'')+'</div>':'')+'</div>';
+  let h='<div class="fg-flare"><div class="fg-flare-sum"><span class="fg-flare-lab">🩹 Flare-ups — tap anything that\u2019s bothering you</span>'+(on.length?'<button class="fg-flare-edit" data-fgflareedit="1">Done</button>':'')+'</div><div class="fg-flare-chips">'
     +F_FLARES.map(x=>'<button class="fg-flare-chip'+(fgCareOn(x.k)?' on':'')+'" data-fgflare="'+x.k+'">'+esc(x.n)+'</button>').join('')+'</div>';
   if(on.length) h+='<div class="fg-flare-tips">'+on.map(x=>'<div><b>'+esc(x.n)+':</b> '+esc(x.tip)+'</div>').join('')+'<div class="fg-flare-note">Workouts, warm-ups and Relief adjust automatically'+(fgRunPaused()?' · runs &amp; sprints paused':'')+'.</div></div>';
   return h+'</div>'; }
@@ -4362,10 +4380,11 @@ async function forgeStart(key){ const f=fgState();
   else if(def.kind==='cardio'){ a.mode=def.mode||(fgRunPaused()?'Walk':'Run'); a.dist=''; a.time=''; a.route=F_ROUTES[0]; a.weight=''; a.intervals=''; a.surface=F_SPRINT_SURFACES[0]; }
   else if(def.kind==='sport'){ a.sport=F_SPORTS[0]; a.duration=''; }
   else if(def.kind==='recovery'){ a.mode=def.mode||F_RECOVERY_MODES[0]; a.duration=''; fgSetRecFlow(a); }
-  f.active=a; f.screen='session'; commit();
+  a.startedAt=Date.now(); f.active=a; f.screen='session'; commit();
 }
 async function forgeComplete(){ const f=fgState(), a=f.active; if(!a) return; const _chk=fgCheckedCount(a); if(_chk===0){ const go=await uiConfirm('No sets are checked, so nothing will be logged. Go back and tick the sets you did (or use Check all) first?','Complete empty anyway'); if(!go) return; } const t=today(), sid='s'+Math.random().toString(36).slice(2,9);
   let detail='', metrics='';
+  { const _m=a.startedAt?Math.round((Date.now()-a.startedAt)/60000):0; if(_m>=1&&_m<=300){ if(a.kind==='cardio'&&a.mode!=='Sprints'&&!a.time) a.time=String(_m); if((a.kind==='recovery'||a.kind==='sport')&&!a.duration) a.duration=String(_m); } }
   if(a.kind==='lift'){ detail=(f.travel?'Travel ':'')+a.type;
     a.blocks.forEach(b=>b.exercises.forEach(e=>e.sets.forEach((s,i)=>{ if(s.done) f.log.push({ id:'l'+Math.random().toString(36).slice(2,8), sessionId:sid, date:t, type:a.type, exercise:e.ex, setIdx:i+1, weight:Number(s.weight)||0, reps:Number(s.reps)||0, bw:e.bw, notes:'' }); })));
   } else if(a.kind==='circuit'){ detail=a.circuitName; metrics=(a.rounds?a.rounds+' rounds':''); }
@@ -4378,7 +4397,7 @@ async function forgeComplete(){ const f=fgState(), a=f.active; if(!a) return; co
   const base=Math.round(25*mult*(leveled?1.2:1)); const fr=fortuneAward(base,'body');
   logEvent('🔥', a.type+(detail&&detail!==a.type?' — '+detail:'')+' · +'+fr.xp+' XP'+(fr.crit?' ⚡':'')+(leveled?' (PR ×1.2)':'')+(mult>1?' ×'+mult+' streak':''));
   try{ fgVariantSel={}; }catch(e){}
-  toast(fitOnly()?('✓ Session logged'+(leveled?' · PR!':'')):((fr.crit?'⚡ Critical! +':'+')+fr.xp+' XP'+(leveled?' · PR!':'')), a.kind==='lift'?('Logged '+_chk+' set'+(_chk===1?'':'s')+(streak>=2?' · 🔥'+streak:'')):(streak>=2?'🔥 '+streak+'-day Forge streak':'Body tempered'));
+  toast(fitOnly()?('✓ Session logged'+(leveled?' · PR!':'')):((fr.crit?'⚡ Critical! +':'+')+fr.xp+' XP'+(leveled?' · PR!':'')), (a.kind==='lift'?('Logged '+_chk+' set'+(_chk===1?'':'s')+(streak>=2?' · 🔥'+streak:'')):(streak>=2?'🔥 '+streak+'-day Forge streak':'Body tempered'))+fgNextHint());
   vxHFStop(); fgTimerClose(); fgBlockCollapse={}; f.active=null; f.screen='picker'; commit();
 }
 function forgeCancel(){ const f=fgState(); vxHFStop(); fgTimerClose(); fgBlockCollapse={}; f.active=null; f.screen='picker'; commit(); }
@@ -4641,7 +4660,10 @@ function fgArmForNext(){
   if(!fgTimer || (idle && fgTimer.label!=='Rest')) fgRestOpen();       // back to the break when reps are next
 }
 function fgRestOpen(){ const f=fgState(); fgTimerOpen('Rest', (f&&f.restSec)||180, false, [5,10], null); }
-function fgBreakStart(){ const f=fgState(); fgTimerOpen('Rest', (f&&f.restSec)||180, false, [5,10], null); fgTimerSet((f&&f.restSec)||180); fgTimerStart(); }
+function fgBreakStart(secs){ const f=fgState(); const r=secs||(f&&f.restSec)||180; fgTimerOpen('Rest', r, false, [5,10], null); fgTimerSet(r); fgTimerStart(); }
+/* Light blocks (bodyweight flare-up stand-ins or activation-level moves) rest 1:30; anything loaded keeps the full break. */
+function fgBlockLight(blk){ return !!(blk&&blk.exercises.length&&blk.exercises.every(e=>e.bw&&(e.care||(e.e||0)<=20))); }
+function fgBlockRest(blk){ const r=fgState().restSec||180; return fgBlockLight(blk)?Math.min(r,90):r; }
 function fgHoldOpen(bi,ei){ const a=fgState().active; if(!a||!a.blocks||!a.blocks[bi]) return; const e=a.blocks[bi].exercises[ei]; if(!e) return; const secs=e.holdSec||fgParseSecs(e.target)||30; fgTimerOpen(e.ex, secs, false, [5,10], function(sec){ e.holdSec=sec; Store.save(state); }); }
 function fgActOpen(){ const f=fgState(); fgTimerOpen('Warm-up', (f&&f.actSec)||30, false, [5,10], function(sec){ if(f){ f.actSec=sec; Store.save(state); } }); }
 function fgTimerStart(){ if(!fgTimer||fgTimer.running) return; if(fgTimer.remaining<=0){ fgTimer.remaining=fgTimer.total; fgTimer.done=false; } fgTimer.running=true; fgAudioUnlock(); fgTimer._beepAt=null; fgTimer.endsAt=Date.now()+fgTimer.remaining*1000; fgClearInt(); fgTimerInt=setInterval(fgTimerTick,250); if(fgTimer.save){ try{ fgTimer.save(Math.round(fgTimer.total)); }catch(_e){} } renderFgTimer(); }
@@ -4695,6 +4717,8 @@ function forgeOnClick(e){ const f=fgState();
   const _ht=e.target.closest('[data-fgholdtimer]'); if(_ht && f.active){ const hp=_ht.dataset.fgholdtimer.split(':'); fgHoldOpen(+hp[0],+hp[1]); return true; }
   if(e.target.closest('[data-fgresttimer]')){ fgRestOpen(); return true; }
   const fl=e.target.closest('[data-fgflare]'); if(fl){ fgToggleFlare(fl.dataset.fgflare); return true; }
+  if(e.target.closest('[data-fgflareedit]')){ fgFlareOpen=!fgFlareOpen; renderForgePicker(); return true; }
+  const mn=e.target.closest('[data-fgmins]'); if(mn && f.active){ const v=mn.dataset.fgmins; if(f.active.kind==='cardio') f.active.time=v; else f.active.duration=v; renderForgeSession(); Store.save(state); return true; }
   const fc=e.target.closest('[data-fgfocus]'); if(fc){ f.focus=fc.dataset.fgfocus; commit(); return true; }
   const _bk=e.target.closest('[data-fgbreak]'); if(_bk && f.active!==undefined){ const fs=fgState(); fs.restSec=Math.min(600,Math.max(30,((fs.restSec||180)+(+_bk.dataset.fgbreak)))); Store.save(state); if(fgTimer&&fgTimer.label==='Rest'&&!fgTimer.running&&(fgTimer.done||fgTimer.remaining===fgTimer.total)) fgRestOpen(); renderFgTimer(); return true; }
   const _ad=e.target.closest('[data-fgactdone]'); if(_ad && f.active && f.active.activation){ if(fgTimer) fgTimer.hold=false;  // checking the move hands the timer back
@@ -4731,7 +4755,7 @@ function forgeOnClick(e){ const f=fgState();
     renderForgeSession(); Store.save(state); toast('\u2913 Filled from set '+(src+1), 'Sets '+(src+2)+(src+2<ex.sets.length?'\u2013'+ex.sets.length:'')+' updated \u00b7 checked sets untouched'); return true; }
   const _ca=e.target.closest('[data-fgcheckall]'); if(_ca && f.active){ const cp=_ca.dataset.fgcheckall.split(':'); const ex=f.active.blocks[+cp[0]].exercises[+cp[1]]; const all=ex.sets.every(s=>s.done); ex.sets.forEach(s=>{ s.done=!all; }); renderForgeSession(); Store.save(state); return true; }
   const set=e.target.closest('[data-fgset]'); if(set && f.active){ if(fgTimer&&fgTimer.hold) fgTimer.hold=false;
-    const p=set.dataset.fgset.split(':'); const bi=+p[0],ei=+p[1],si=+p[2]; const blk=f.active.blocks[bi]; const s=blk.exercises[ei].sets[si]; const was=s.done; s.done=!s.done; if(!was && s.done && fgRoundComplete(blk,si)){ if(fgAllDone()){ fgTimerClose(); } else { fgBreakStart(); } } renderForgeSession(); if(!was && s.done) fgScrollNext(); Store.save(state); return true; }
+    const p=set.dataset.fgset.split(':'); const bi=+p[0],ei=+p[1],si=+p[2]; const blk=f.active.blocks[bi]; const s=blk.exercises[ei].sets[si]; const was=s.done; s.done=!s.done; if(!was && s.done && fgRoundComplete(blk,si)){ if(fgAllDone()){ fgTimerClose(); } else { fgBreakStart(fgBlockRest(blk)); } } renderForgeSession(); if(!was && s.done) fgScrollNext(); Store.save(state); return true; }
   const dk=e.target.closest('[data-fgdislike]'); if(dk && f.active){ const p=dk.dataset.fgdislike.split(':');
     (async()=>{ const blk=f.active.blocks[+p[0]]; const ex=blk&&blk.exercises[+p[1]]; if(!ex) return;
       const go=await uiConfirm('Never show "'+ex.ex+'" again? A suitable replacement fills the slot when one exists.','👎 Remove for good');
@@ -4824,7 +4848,7 @@ function fgActHtml(a,title){ let h=''; const acts=fgActs(a.activation); a.actDon
 function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active; const el=document.getElementById('forge-session'); if(!el) return; if(!a){ f.screen='picker'; renderForge(); return; }
   if(!fgAllDone()) fgArmForNext();   // no timer UI once the workout is fully checked
   let _sTot=0,_sDon=0; (a.blocks||[]).forEach(b=>b.exercises.forEach(e=>e.sets.forEach(st=>{ _sTot++; if(st.done)_sDon++; }))); const _sEn=fgDayEnergy(a.type);
-  let h='<div class="fg-sess-head"><button class="iconbtn" id="fgBack">‹</button><div><div class="fg-sess-title">'+esc(a.type)+(f.travel&&a.kind==='lift'?' · Travel':'')+'</div><div class="fg-sess-sub">'+esc(fgTypeDef(a.type).sub)+'</div></div><div class="fg-sess-stats"><b>'+_sDon+'/'+_sTot+'</b> sets'+(_sEn?'<span>⚡ '+_sEn+'</span>':'')+'</div></div>'+'<div id="fgTimerBar" class="fg-timer-bar'+(fgTimerMin?' mini':'')+'">'+fgTimerBarHTML()+'</div>';
+  let h='<div class="fg-sess-head"><button class="iconbtn" id="fgBack">‹</button><div><div class="fg-sess-title">'+esc(a.type)+(f.travel&&a.kind==='lift'?' · Travel':'')+'</div><div class="fg-sess-sub">'+esc(fgTypeDef(a.type).sub)+'</div></div>'+(a.kind==='lift'?'<div class="fg-sess-stats"><b>'+_sDon+'/'+_sTot+'</b> sets'+(_sEn?'<span>⚡ '+_sEn+'</span>':'')+'</div>':'')+'</div>'+'<div id="fgTimerBar" class="fg-timer-bar'+(fgTimerMin?' mini':'')+'">'+fgTimerBarHTML()+'</div>';
   if(a.kind==='lift'){
     if(a.activation) h+=fgActHtml(a,'⚡ Warm-up: ');
     a.blocks.forEach((b,bi)=>{ const _be=b.exercises.reduce((x,e)=>x+(e.e||0),0);
@@ -4845,10 +4869,11 @@ function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active;
     if(a.mode==='Sprints'){ h+='<div class="fg-row2"><div class="fg-field"><label>Intervals</label><input id="fgIntervals" inputmode="numeric" value="'+esc(a.intervals)+'"></div><div class="fg-field"><label>Surface</label><select id="fgSurface" class="qsel">'+F_SPRINT_SURFACES.map(s=>'<option'+(a.surface===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div></div>'; }
     else { h+='<div class="fg-row2"><div class="fg-field"><label>Distance (km)</label><input id="fgDist" inputmode="decimal" value="'+esc(a.dist)+'"></div><div class="fg-field"><label>Time (min)</label><input id="fgTime" inputmode="decimal" value="'+esc(a.time)+'"></div></div>';
       if(a.mode==='Ruck') h+='<div class="fg-field"><label>Pack weight (lb)</label><input id="fgWeight" inputmode="decimal" value="'+esc(a.weight)+'"></div>';
+      if(a.mode==='Walk') h+=fgMinChips(a.time);
       h+='<div class="fg-field"><label>Route</label><select id="fgRoute" class="qsel">'+F_ROUTES.map(r=>'<option'+(a.route===r?' selected':'')+'>'+r+'</option>').join('')+'</select></div>'; }
   } else if(a.kind==='sport'){ h+='<div class="fg-field"><label>Sport</label><select id="fgSport" class="qsel">'+F_SPORTS.map(s=>'<option'+(a.sport===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>';
   } else if(a.kind==='recovery'){ if(a.activation){ h+=fgActHtml(a,'🧘 '); if(a.activation==='Back Relief Flow'||a.activation==='Relief Flow') h+='<div class="fg-care-safe">Pain-free range only — stop anything sharp or anything that sends pain further down a limb. New numbness, weakness, or bladder/bowel changes → see a doctor promptly.</div>'; }
-    h+='<div class="fg-field"><label>Mode</label><select id="fgRecMode" class="qsel">'+F_RECOVERY_MODES.map(m=>'<option'+(a.mode===m?' selected':'')+'>'+m+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>'; }
+    h+='<div class="fg-field"><label>Mode</label><select id="fgRecMode" class="qsel">'+F_RECOVERY_MODES.map(m=>'<option'+(a.mode===m?' selected':'')+'>'+m+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>'; h+=fgMinChips(a.duration); }
   h+='<div class="fg-field" id="fgRateRow"><label>How did it feel?<span class="fg-feel-hint">0 easy · 5 maxed</span></label>'+fgFeelSlider('phys','🔥 Body',a.feelPhys)+fgFeelSlider('mind','🧠 Mind',a.feelMind)+'</div>';
   h+='<div class="fg-field"><label>Note</label><input id="fgNote" value="'+esc(a.note||'')+'" placeholder="optional" maxlength="80"></div>';
   h+='<button class="btn-solid fuel-primary" id="fgComplete">✓ Complete session</button>';

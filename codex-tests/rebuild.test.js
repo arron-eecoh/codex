@@ -78,6 +78,7 @@ module.exports = async function(C){
   F.sessions=[]; const d=C.forgeDots(F.sessions,'Rebuild');
   ok('runs/sprints show paused while groin care is on', d.Cardio==='hold' && d.Circuit==='hold');
   ok('next lift family is the blue pick', d['Leg A']==='blue');
+  if(!C.fgFlarePanelOpen()) C.forgeOnClick({target:{closest:q=>q==='[data-fgflareedit]'?{dataset:{fgflareedit:'1'}}:null}});
   C.renderForgePicker();
   ok('picker shows the Rebuild week card + every flare-up chip', /Rebuild week/.test(html('forge-picker')) && C.F_FLARES.every(x=>html('forge-picker').indexOf('data-fgflare="'+x.k+'"')>=0) && /fg-flare-chip on" data-fgflare="groin"/.test(html('forge-picker')));
   ok('picker legend names the plan pick', /Do this next: Leg A/.test(html('forge-picker')));
