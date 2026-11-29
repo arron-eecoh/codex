@@ -182,7 +182,7 @@ module.exports = async function(C){
   ok('…and the view navigated to Block 1, exercise 1', _actScrolled[_actScrolled.length-1]==='0:0');
   // audit: every collapse-causing completion renders BEFORE scrolling (source ordering)
   const srcA=require('fs').readFileSync(global.__APPFILE,'utf8');
-  ok('activation: render → scroll ordering', /renderForgeSession\(\); if\(all\) fgScrollNext\(\)/.test(srcA));
+  ok('activation: render → scroll ordering (lift warm-ups; relief flows stay put)', /renderForgeSession\(\); if\(all&&a2\.kind==='lift'\) fgScrollNext\(\)/.test(srcA));
   ok('manual set check: render → scroll ordering', /renderForgeSession\(\); if\(!was && s\.done\) fgScrollNext\(\)/.test(srcA));
   ok('voice block-done: render → scroll ordering', /renderForgeSession\(\); fgScrollNext\(\); Store\.save/.test(srcA));
   ok('scroll waits 60ms for layout to settle', /setTimeout\(\(\)=>\{ try\{ let el;/.test(srcA));

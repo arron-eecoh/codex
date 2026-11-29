@@ -61,7 +61,7 @@ const ROT_PIN=(function(){ const now=new Date(); now.setHours(12,0,0,0);
 global.baseState=function(){ const tr=global.C.trainingSeed();
   return {player:{name:'T',createdAt:'2026-06-01'},totalXp:0,stats:{body:0,energy:0,mind:0,craft:0,bond:0},tokens:0,wards:0,
     habits:[],log:[],shop:{desires:[],customOfferings:[],redeemed:[],goal:null},quests:[],
-    fortune:{mode:'off',actions:0,crits:0,boons:0,vouchers:[],ledger:[]},training:tr,clockOffset:ROT_PIN,version:1}; };
+    fortune:{mode:'off',actions:0,crits:0,boons:0,vouchers:[],ledger:[]},training:tr,clockOffset:ROT_PIN,fitnessOnly:false,version:1}; };
 global.tgt=function(sel,ds){ return {target:{closest:q=>q===sel?{dataset:ds||{}}:null}}; };
 let PASS=0,FAIL=0; const fails=[];
 global.ok=function(name,cond){ if(cond){PASS++;} else {FAIL++; fails.push(name);} };
