@@ -589,6 +589,16 @@
   .fg-legend{margin-top:12px;font-size:11px;color:var(--ink-faint);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .fg-legend .d-green,.fg-legend .d-yellow,.fg-legend .d-red{color:transparent;width:9px;height:9px;border-radius:50%;display:inline-block}
   .d-bluetext{color:var(--mind);font-size:12.5px}
+  .fg-dot.d-hold{background:var(--ink-faint);opacity:.6}
+  .fg-care{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px}
+  .fg-care-safe{margin:8px 0;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--ember);border-radius:9px;background:rgba(217,164,65,.06);color:var(--ink-dim);font-size:12.5px;line-height:1.45}
+  .fg-plan{margin:10px 0 4px;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  .fg-plan-head{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;color:var(--ink);font-size:14px}
+  .fg-plan-head span{font-size:12px;color:var(--ember)}
+  .fg-plan-row{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12.5px;color:var(--ink-dim)}
+  .fg-plan-fam{padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-weight:700;color:var(--ink-dim)}
+  .fg-plan-fam.done{border-color:var(--ok);color:var(--ok)}
+  .fg-plan-today{margin-top:9px;font-size:13px;color:var(--ink)}
   .fg-sess-head{display:flex;align-items:center;gap:11px;margin:2px 0 14px}
   .fg-sess-title{color:var(--ink);font-size:18px;font-weight:700;font-family:'Cinzel',serif}
   .fg-sess-sub{color:var(--ink-faint);font-size:12px}
@@ -2004,6 +2014,9 @@ function trainingSeed(){
       active:null,                 // in-progress session
       history:{},                  // dayKey -> true (a session completed that day)
       banned:[],                   // 👎 exercise names the user never wants again
+      care:{back:false,groin:false}, // 🩹 Rebuild care switches (exercise swaps + run pause)
+      walkGoal:5,                  // walks per rolling 7 days
+      _rebuild:1,                  // Rebuild-focus migration already applied
     },
     alchemy:{
       targets:Object.assign({},NUT_TARGETS),
@@ -2480,7 +2493,7 @@ const SUBNAV={
  shop:[['offerings','🌿 Offerings'],['desires','✨ Desires'],['rewards','🎁 Rewards']]
 };
 const SUB_DEFAULT={character:'hero',virtues:'bloom',skills:'lines',quests:'active',shop:'rewards'};
-const BUILD='2026.11.29-r469';
+const BUILD='2026.11.29-r470';
 try{ document.documentElement.setAttribute('data-build',BUILD); console.log('Codex build',BUILD); }catch(e){}
 let subSel={};
 function subCur(p){ return subSel[p]||SUB_DEFAULT[p]||SUBNAV[p][0][0]; }
@@ -3955,12 +3968,15 @@ function fgResolveSlot(e){ const f=fgState(), banned=(f&&f.banned)||[], pool=F_E
   let lockedNote=null;
   for(const a of seq){ const nm=a?a.ex:e.ex;
     if(banned.indexOf(nm)>=0) continue;
+    if(fgCareRisky(nm)) continue;
     if(a){ const g=F_EX_GATES[nm];
       if(g && !fgGateMet(f,g)){ if(!lockedNote) lockedNote='🔒 '+nm+' unlocks as you build strength'; continue; }
       const o=Object.assign({},e,a); o.sets=e.sets; o.e=e.e; o.baseEx=e.ex; return o; }
     const o=Object.assign({},e); o.baseEx=e.ex;
     if(lockedNote) o.note=(e.note?e.note+' · ':'')+lockedNote;
     return o; }
+  const sw=fgCareSwap(e.ex);
+  if(sw && banned.indexOf(sw.ex)<0){ const o=Object.assign({},e,sw); o.sets=e.sets; o.e=e.e; o.baseEx=e.ex; o.care=true; return o; }
   return null; }
 function fgRotateDay(src){ return { activation:src.activation, blocks:src.blocks.map(b=>({name:b.name, exercises:b.exercises.map(fgResolveSlot).filter(Boolean)})) }; }
 /* Find the base slot def for an active exercise so a 👎 can re-resolve it. */
@@ -3969,7 +3985,7 @@ function fgSlotBaseDef(a,baseEx){ const key=a.type;
   for(const b of day.blocks){ for(const e of b.exercises){ if(e.ex===baseEx) return e; } } return null; }
 function fgBuildRuntimeEx(def,f){ const s=(forgeSuggest(f.log,[def])[def.ex])||{}; const n=def.sets||3;
   const sw=s.suggest?String(s.suggest.weight||''):''; const sr=s.suggest&&s.suggest.reps!=null?String(s.suggest.reps):fgDefReps(def.target);
-  return { ex:def.ex, target:def.target, unit:def.unit, note:def.note, bw:!!def.bw, e:def.e||0, baseEx:def.baseEx||def.ex,
+  return { ex:def.ex, target:def.target, unit:def.unit, note:def.note, bw:!!def.bw, e:def.e||0, baseEx:def.baseEx||def.ex, care:!!def.care,
     lastText:s.lastText||null, leveledUp:!!s.leveledUp,
     sets:Array.from({length:n},()=>({ weight:def.bw?'':sw, reps:sr, done:false })) }; }
 const F_CIRCUITS = [
@@ -4026,8 +4042,72 @@ const F_ACTIVATIONS = {
     ["T-Spine Rotations", "10/side"],
     ["Bear Crawl", "10-15m"],
   ],
+  "Back Relief Flow": [
+    ["Crocodile breathing — belly down, breathe into the low back", "60s"],
+    ["Cat-cow — small, pain-free range", "10 slow"],
+    ["Supine knee hug — one leg at a time", "30s/side"],
+    ["Figure-4 glute stretch, lying on your back", "30s/side"],
+    ["Sciatic nerve glide — seated, gentle, no stretch pain", "10/side"],
+    ["Glute bridge — 2s squeeze at the top", "10"],
+    ["Bird dog — 5s hold each rep", "6/side"],
+    ["Side plank from the knees", "20s/side"],
+    ["McGill curl-up — hands under low back, 8s hold", "5"],
+    ["Child's pose — breathe into the low back", "45s"],
+    ["Easy walk to finish", "10 min"],
+  ],
+  "Gentle Yoga Flow": [
+    ["Cat-cow", "8 slow"],
+    ["Thread the needle", "30s/side"],
+    ["Downward dog — bend the knees freely", "45s"],
+    ["Low lunge — hips square, back knee down", "30s/side"],
+    ["Sphinx pose", "45s"],
+    ["Supine twist — knees together, pain-free", "30s/side"],
+    ["Legs up the wall", "120s"],
+    ["90/90 breathing — calves on a chair", "60s"],
+  ],
 };
+/* Rebuild care (Settings live on the Forge picker). While a care switch is on,
+   any exercise in its risk list is skipped and the slot falls through to the
+   next safe member of its family; when the whole family is risky, the fixed
+   swap below is served. Back care avoids loaded spinal flexion, heavy hinging,
+   impact, standing overhead power, unsupported bent-over rows and loaded
+   rotation. Groin care avoids adductor-stretch and lateral work. */
+const F_CARE_RISK = {
+  back: ["Broad Jump","Tuck Jump","Box Jump","Lateral Bound","Squat Jumps","Split Squat Jumps","Pause Squat Jump","180° Squat Jump","Skater Hops","Push-Up Jacks",
+    "Kettlebell Swings","Single Arm KB Swing","Alternating KB Swing","Dead-Stop KB Swing","Trap Bar Deadlift","Romanian Deadlift","Sumo DB Deadlift","Paused Trap Bar Deadlift",
+    "Single Leg RDL","B-Stance RDL","Single Leg RDL to Row","Deficit RDL","Banded RDL","Banded Sumo RDL","Banded Good Morning","Single Leg Hinge to Reach","Banded B-Stance RDL","KB High Pull",
+    "Hollow Body Hold","Hollow Body Shotguns","V-Ups","Hollow Rocks","Reverse Crunch","Flutter Kicks","L-Sit Tuck Hold",
+    "Trap Bar Farmer's Carry","Overhead DB Carry",
+    "DB Push Press","Single Arm DB Push Press","DB Thruster","DB Seesaw Press","Banded Push Press","Banded Thruster","Alternating Banded Push Press","Standing DB Overhead Press","Standing Alternating DB Press","Overhead Shrug","Wall Walk","Wall HSPU Negatives",
+    "Kettlebell Row Switches","Double KB Bent Over Row","Kroc Row","Two Point DB Row","Bent Over Lateral Raises","Band Bent Over Rotations","Pallof Rotation",
+    "Superman Pulls","Superman Hold","Alternating Superman","Superman Rocks","Superman Y-Hold"],
+  groin: ["Copenhagen Plank","Short Lever Copenhagen","Cossack Squats","Cossack Squats (BW)","Kettlebell Cossack Switches","Lateral Lunge","Lateral Lunge (BW)","Lateral Step-Up","Curtsy Lunge",
+    "Skater Hops","Lateral Bound","Sumo DB Deadlift","Banded Sumo RDL","Frog Pumps"],
+};
+const F_CARE_SWAP = {
+  back: {
+    "Broad Jump":{ex:"Glute Bridge",target:"12",unit:"reps",bw:true,note:"🩹 Back care — 2s squeeze; jumps return when your back is ready"},
+    "Squat Jumps":{ex:"Glute Bridge",target:"12",unit:"reps",bw:true,note:"🩹 Back care — 2s squeeze; jumps return when your back is ready"},
+    "Kettlebell Swings":{ex:"Bird Dog",target:"6/side",unit:"reps",bw:true,note:"🩹 Back care — 5s hold, spine neutral"},
+    "Trap Bar Deadlift":{ex:"Barbell Glute Bridge",target:"8-10",unit:"reps",bw:false,note:"🩹 Back care — hips drive the bar, ribs down; no spinal load"},
+    "Single Leg RDL":{ex:"Single Leg Glute Bridge",target:"10/side",unit:"reps",bw:true,note:"🩹 Back care — hinge-free glutes & hamstrings"},
+    "Hollow Body Shotguns":{ex:"Dead Bug",target:"8/side",unit:"reps",bw:true,note:"🩹 Back care — low back stays heavy on the floor"},
+    "DB Push Press":{ex:"Half-Kneeling Single Arm Press",target:"8/side",unit:"reps",bw:false,note:"🩹 Back care — kneeling takes the low back out of it"},
+    "Kettlebell Row Switches":{ex:"Chest Supported DB Row",target:"10-12",unit:"reps",bw:false,note:"🩹 Back care — chest on the bench, back unloaded"},
+    "Superman Pulls":{ex:"Bird Dog",target:"6/side",unit:"reps",bw:true,note:"🩹 Back care — same back-chain work, spine neutral"},
+  },
+  groin: {
+    "Cossack Squats":{ex:"Step Ups",target:"8/side",unit:"reps",bw:false,note:"🩹 Groin care — straight-line step-ups replace lateral work"},
+    "Cossack Squats (BW)":{ex:"Step-Ups (BW)",target:"10/side",unit:"reps",bw:true,note:"🩹 Groin care — straight-line step-ups replace lateral work"},
+  },
+};
+const F_CARE_ACT_SKIP = { back:/hamstring stretch|t-jacks/i, groin:/cossack/i };
+function fgCareOn(k){ try{ const f=fgState(); return !!(f&&f.care&&f.care[k]); }catch(e){ return false; } }
+function fgCareRisky(nm){ return ['back','groin'].some(k=>fgCareOn(k)&&F_CARE_RISK[k].indexOf(nm)>=0); }
+function fgCareSwap(base){ for(const k of ['back','groin']){ if(!fgCareOn(k)) continue; const sw=F_CARE_SWAP[k][base]; if(sw&&!fgCareRisky(sw.ex)) return sw; } return null; }
+function fgActs(name){ return (F_ACTIVATIONS[name]||[]).filter(x=>!['back','groin'].some(k=>fgCareOn(k)&&F_CARE_ACT_SKIP[k].test(x[0]))); }
 const F_FOCUS_MODES = {
+  Rebuild:      { liftWindow: 7,  w: { "Leg A": 1.0, "Leg B": 1.0, "Push A": 1.0, "Push B": 1.0, "Pull A": 1.0, "Pull B": 1.0, Walk: 1.0, "Back Relief": 1.0, Circuit: 0.2, Cardio: 0.3, Sport: 0.3, Recovery: 0.8 } },
   Strength:     { liftWindow: 7,  w: { "Leg A": 1.0, "Leg B": 1.0, "Push A": 1.0, "Push B": 1.0, "Pull A": 1.0, "Pull B": 1.0, Circuit: 0.4, Cardio: 0.4, Sport: 0.5, Recovery: 0.3 } },
   Cardio:       { liftWindow: 14, w: { "Leg A": 0.6, "Leg B": 0.6, "Push A": 0.6, "Push B": 0.6, "Pull A": 0.6, "Pull B": 0.6, Circuit: 0.7, Cardio: 1.2, Sport: 0.6, Recovery: 0.4 } },
   Conditioning: { liftWindow: 14, w: { "Leg A": 0.6, "Leg B": 0.6, "Push A": 0.6, "Push B": 0.6, "Pull A": 0.6, "Pull B": 0.6, Circuit: 1.1, Cardio: 1.0, Sport: 0.7, Recovery: 0.4 } },
@@ -4043,9 +4123,9 @@ const F_CARDIO_MODES = [
 const F_ROUTES = ["Road", "Trail", "Treadmill"];
 const F_SPRINT_SURFACES = ["Track", "Road", "Hill", "Bike"];
 const F_SPORTS = ["Hockey", "Boxing", "BJJ", "Intense Yoga", "Other"];
-const F_RECOVERY_MODES = ["Stretch", "Walk", "Light Yoga"];
+const F_RECOVERY_MODES = ["Back Relief Flow", "Gentle Yoga Flow", "Stretch", "Walk", "Light Yoga"];
 const F_RECOVERY_SUPPRESS = { "Leg A": true, "Leg B": true, "Push A": true, "Push B": true, "Pull A": true, "Pull B": true, Sport: true };
-const F_FOCUS_ORDER = ["Strength", "Cardio", "Conditioning", "Recovery", "Sport"];
+const F_FOCUS_ORDER = ["Rebuild", "Strength", "Cardio", "Conditioning", "Recovery", "Sport"];
 const F_TYPES=[
   {key:'Leg A',fam:'Leg',vr:'A',sub:'Squat bias',icon:'🦵',counts:true,kind:'lift'},
   {key:'Leg B',fam:'Leg',vr:'B',sub:'Hinge bias',icon:'🦵',counts:true,kind:'lift'},
@@ -4053,19 +4133,72 @@ const F_TYPES=[
   {key:'Push B',fam:'Push',vr:'B',sub:'Vertical · power',icon:'🙌',counts:true,kind:'lift'},
   {key:'Pull A',fam:'Pull',vr:'A',sub:'Vertical pull',icon:'🧗',counts:true,kind:'lift'},
   {key:'Pull B',fam:'Pull',vr:'B',sub:'Row · hypertrophy',icon:'🧗',counts:true,kind:'lift'},
+  {key:'Walk',sub:'Easy walk · keeps the back moving',icon:'🚶',counts:false,kind:'cardio',mode:'Walk'},
+  {key:'Back Relief',sub:'Sciatica flow · ~12 min',icon:'🧘',counts:false,kind:'recovery',mode:'Back Relief Flow'},
   {key:'Circuit',sub:'Conditioning',icon:'🔄',counts:false,kind:'circuit'},
   {key:'Cardio',sub:'Run · Walk · Ruck · Sprints',icon:'👟',counts:false,kind:'cardio'},
   {key:'Sport',sub:'Hockey · Boxing · BJJ',icon:'🥊',counts:false,kind:'sport'},
   {key:'Recovery',sub:'Stretch · Walk · Light Yoga',icon:'🧘',counts:false,kind:'recovery'},
 ];
 const F_WEEKLY_TARGET=4;
-const FG_DOT_LABEL={red:'Hammered — back off',green:'Rested & ready',yellow:'Getting stale',blue:'Do this next'};
+const FG_DOT_LABEL={red:'Hammered — back off',green:'Rested & ready',yellow:'Getting stale',blue:'Do this next',hold:'Paused while you recover'};
 function fgState(){ const f=state.training.forge; return f; }
 function fgTypeDef(k){ return F_TYPES.find(t=>t.key===k); }
 function fgDaysAgo(iso){ return daysBetween(iso, today()); }
 
+/* ---- Rebuild week: 3 lifts (Leg / Push / Pull once each per rolling 7 days, never
+   on back-to-back days) + daily walking + daily back relief while back care is on.
+   Runs & sprints stay paused while groin care is on. One plan reads every log. ---- */
+function fgWeeklyTarget(){ const f=fgState(); return (f&&f.focus==='Rebuild')?3:F_WEEKLY_TARGET; }
+function fgIsWalk(x){ return x.type==='Walk' || x.detail==='Walk'; }
+function fgIsRelief(x){ return x.type==='Back Relief' || /Back Relief|Yoga|Stretch/.test(String(x.detail||'')); }
+function fgIsLift(x){ return /^(Leg|Push|Pull) [AB]$/.test(String(x.type||'')); }
+function fgWeekPlan(sessions){ const f=fgState(), t=today();
+  const s=(sessions||[]).filter(x=>x.date && fgDaysAgo(x.date)>=0), in7=x=>fgDaysAgo(x.date)<7;
+  const famLast={}; ['Leg','Push','Pull'].forEach(fm=>{ s.forEach(x=>{ if(String(x.type).indexOf(fm+' ')===0 && fgIsLift(x) && (!famLast[fm]||x.date>famLast[fm])) famLast[fm]=x.date; }); });
+  const famDone={}; ['Leg','Push','Pull'].forEach(fm=>{ famDone[fm]=!!(famLast[fm] && fgDaysAgo(famLast[fm])<7); });
+  const walks=s.filter(x=>in7(x)&&fgIsWalk(x));
+  const walkMin=walks.reduce((m,x)=>{ const mm=String(x.metrics||'').match(/(\d+(?:\.\d+)?)min/); return m+(mm?+mm[1]:0); },0);
+  const walkToday=s.some(x=>x.date===t&&fgIsWalk(x)), reliefToday=s.some(x=>x.date===t&&fgIsRelief(x));
+  const liftToday=s.some(x=>x.date===t&&fgIsLift(x)), liftRecent=s.some(x=>fgIsLift(x)&&fgDaysAgo(x.date)<=1);
+  const due=['Leg','Push','Pull'].filter(k=>!famDone[k]).sort((a,b)=>String(famLast[a]||'').localeCompare(String(famLast[b]||'')));
+  const liftKey=due.length?(due[0]+' '+fgNextVariant(due[0])):null;
+  let next=null;
+  if(liftKey && !liftRecent) next=liftKey;
+  else if(!walkToday) next='Walk';
+  else if(fgCareOn('back') && !reliefToday) next='Back Relief';
+  return { famDone, famLast, liftsDone:3-due.length, due, liftKey, liftToday, liftRecent, walks:walks.length, walkMin:Math.round(walkMin), walkGoal:(f&&f.walkGoal)||5, walkToday, reliefToday, next }; }
+function fgRebuildDots(sessions){ const p=fgWeekPlan(sessions), dots={};
+  F_TYPES.forEach(t=>{ const k=t.key;
+    if(t.kind==='lift') dots[k]=p.famDone[t.fam]?'green':'yellow';
+    else if(k==='Walk') dots[k]=p.walkToday?'green':'yellow';
+    else if(k==='Back Relief') dots[k]=p.reliefToday?'green':(fgCareOn('back')?'yellow':'green');
+    else if(k==='Cardio') dots[k]=fgCareOn('groin')?'hold':'green';
+    else if(k==='Circuit') dots[k]=(fgCareOn('back')||fgCareOn('groin'))?'hold':'green';
+    else dots[k]='green'; });
+  if(p.next){ if(/^(Leg|Push|Pull) /.test(p.next)){ const fam=p.next.split(' ')[0]; dots[fam+' A']='blue'; dots[fam+' B']='blue'; } else dots[p.next]='blue'; }
+  return dots; }
+function fgPlanCardHtml(){ const f=fgState(), p=fgWeekPlan(f.sessions);
+  const fam=k=>'<span class="fg-plan-fam'+(p.famDone[k]?' done':'')+'">'+(p.famDone[k]?'✓ ':'')+k+'</span>';
+  let todayTxt;
+  if(p.next&&/^(Leg|Push|Pull) /.test(p.next)) todayTxt='Lift day: <b>'+esc(p.next)+'</b>, then an easy walk';
+  else if(p.liftToday) todayTxt='Lifted today — walk &amp; stretch it out';
+  else if(p.liftRecent && p.due.length) todayTxt='Rest from lifting today (lifted yesterday) — walk &amp; relief work';
+  else if(!p.due.length) todayTxt='All 3 lifts done this week — walk, stretch, recover';
+  else todayTxt='Walk &amp; relief work';
+  let h='<div class="fg-plan"><div class="fg-plan-head">🛠 Rebuild week <span>'+p.liftsDone+'/3 lifts</span></div>'
+    +'<div class="fg-plan-row">'+fam('Leg')+fam('Push')+fam('Pull')+'</div>'
+    +'<div class="fg-plan-row"><span>🚶 Walks <b>'+p.walks+'/'+p.walkGoal+'</b>'+(p.walkMin?' · '+p.walkMin+' min':'')+(p.walkToday?' · today ✓':'')+'</span>'
+    +(fgCareOn('back')?'<span>🧘 Back relief '+(p.reliefToday?'today ✓':'— not yet today')+'</span>':'')+'</div>'
+    +'<div class="fg-plan-today">Today: '+todayTxt+'</div></div>';
+  return h; }
+function fgNextKey(f,dots){ if(f&&f.focus==='Rebuild') return fgWeekPlan(f.sessions).next; return Object.keys(dots||{}).find(k=>dots[k]==='blue')||null; }
+function fgCareHtml(){ const f=fgState(), c=f.care||{};
+  return '<div class="fg-care"><label class="fg-travel"><input type="checkbox" id="fgCareBack"'+(c.back?' checked':'')+'> 🩹 Back care (sciatica) — no heavy hinges, sit-ups or jumps</label>'
+    +'<label class="fg-travel"><input type="checkbox" id="fgCareGroin"'+(c.groin?' checked':'')+'> 🩹 Groin care — no adductor/lateral work; runs &amp; sprints paused</label></div>'; }
 /* ---- readiness + recommendation (ported computeDots) ---- */
 function forgeDots(sessions, focus){
+  if(focus==='Rebuild') return fgRebuildDots(sessions);
   const mode=F_FOCUS_MODES[focus]||F_FOCUS_MODES.Strength, W=mode.w, liftWindow=mode.liftWindow;
   const lastDone={}; (sessions||[]).forEach(s=>{ if(!s.date) return; if(!lastDone[s.type]||s.date>lastDone[s.type]) lastDone[s.type]=s.date; });
   const count14={}; (sessions||[]).forEach(s=>{ if(s.date && fgDaysAgo(s.date)<14 && fgDaysAgo(s.date)>=0) count14[s.type]=(count14[s.type]||0)+1; });
@@ -4118,13 +4251,13 @@ async function forgeStart(key){ const f=fgState();
     a.activation=src.activation;
     a.blocks=src.blocks.map(b=>({ name:b.name, exercises:b.exercises.map(e=>{ const s=sugg[e.ex]||{}; const n=e.sets||3;
       const sw=s.suggest?String(s.suggest.weight||''):''; const sr=s.suggest&&s.suggest.reps!=null?String(s.suggest.reps):fgDefReps(e.target);
-      return { ex:e.ex, target:e.target, unit:e.unit, note:e.note, bw:!!e.bw, e:e.e||0, baseEx:e.baseEx||e.ex, lastText:s.lastText||null, leveledUp:!!s.leveledUp,
+      return { ex:e.ex, target:e.target, unit:e.unit, note:e.note, bw:!!e.bw, e:e.e||0, baseEx:e.baseEx||e.ex, care:!!e.care, lastText:s.lastText||null, leveledUp:!!s.leveledUp,
         sets:Array.from({length:n},()=>({ weight:e.bw?'':sw, reps:sr, done:false })) }; }) }));
   }
   else if(def.kind==='circuit'){ a.circuitName=F_CIRCUITS[0].name; a.rounds=''; }
-  else if(def.kind==='cardio'){ a.mode='Run'; a.dist=''; a.time=''; a.route=F_ROUTES[0]; a.weight=''; a.intervals=''; a.surface=F_SPRINT_SURFACES[0]; }
+  else if(def.kind==='cardio'){ a.mode=def.mode||(fgCareOn('groin')?'Walk':'Run'); a.dist=''; a.time=''; a.route=F_ROUTES[0]; a.weight=''; a.intervals=''; a.surface=F_SPRINT_SURFACES[0]; }
   else if(def.kind==='sport'){ a.sport=F_SPORTS[0]; a.duration=''; }
-  else if(def.kind==='recovery'){ a.mode=F_RECOVERY_MODES[0]; a.duration=''; }
+  else if(def.kind==='recovery'){ a.mode=def.mode||F_RECOVERY_MODES[0]; a.duration=''; a.activation=F_ACTIVATIONS[a.mode]?a.mode:null; a.actDone={}; }
   f.active=a; f.screen='session'; commit();
 }
 async function forgeComplete(){ const f=fgState(), a=f.active; if(!a) return; const _chk=fgCheckedCount(a); if(_chk===0){ const go=await uiConfirm('No sets are checked, so nothing will be logged. Go back and tick the sets you did (or use Check all) first?','Complete empty anyway'); if(!go) return; } const t=today(), sid='s'+Math.random().toString(36).slice(2,9);
@@ -4257,7 +4390,7 @@ function fgScrollNext(){
         window.scrollTo({top:Math.max(0,y),behavior:'smooth'});
       } else if(el.scrollIntoView){ el.scrollIntoView({behavior:'smooth',block:'center'}); } }catch(e){} },60); }catch(e){}
 }
-function vxNextUnchecked(){ const a=fgState().active; if(!a) return null;
+function vxNextUnchecked(){ const a=fgState().active; if(!a||!a.blocks) return null;
   for(let bi=0;bi<a.blocks.length;bi++){ const b=a.blocks[bi];
     for(let si=0;si<3;si++) for(let ei=0;ei<b.exercises.length;ei++){ const st=b.exercises[ei].sets[si]; if(st&&!st.done) return {bi,ei,si,b,e:b.exercises[ei]}; } }
   return null; }
@@ -4461,13 +4594,13 @@ function forgeOnClick(e){ const f=fgState();
   const _bk=e.target.closest('[data-fgbreak]'); if(_bk && f.active!==undefined){ const fs=fgState(); fs.restSec=Math.min(600,Math.max(30,((fs.restSec||180)+(+_bk.dataset.fgbreak)))); Store.save(state); if(fgTimer&&fgTimer.label==='Rest'&&!fgTimer.running&&(fgTimer.done||fgTimer.remaining===fgTimer.total)) fgRestOpen(); renderFgTimer(); return true; }
   const _ad=e.target.closest('[data-fgactdone]'); if(_ad && f.active && f.active.activation){ if(fgTimer) fgTimer.hold=false;  // checking the move hands the timer back
     const a2=f.active; a2.actDone=a2.actDone||{}; const i=+_ad.dataset.fgactdone; a2.actDone[i]=!a2.actDone[i];
-    const acts=F_ACTIVATIONS[a2.activation]||[]; const all=acts.every((_,k)=>a2.actDone[k]);
-    if(all){ a2.actOpen=null; toast('⚡ Warm-up complete','Into Block 1 — the Forge is armed'); }
+    const acts=fgActs(a2.activation); const all=acts.every((_,k)=>a2.actDone[k]);
+    if(all){ a2.actOpen=null; if(a2.kind==='lift') toast('⚡ Warm-up complete','Into Block 1 — the Forge is armed'); else toast('🧘 Flow complete','Add your minutes, then ✓ Complete session'); }
     else if(a2.actDone[i]){ const j=acts.findIndex((_,k)=>!a2.actDone[k]);
       if(j>=0 && /\d+\s*s\b|\d+s\//.test(acts[j][1]) && !(fgTimer&&fgTimer.running)){ fgTimerOpen(acts[j][0], fgParseSecs(acts[j][1])||30, false, [5,10], null); fgTimer.hold=true; } }
-    renderForgeSession(); if(all) fgScrollNext();   // collapse renders first; scroll measures the settled layout 60ms later
+    renderForgeSession(); if(all&&a2.kind==='lift') fgScrollNext();   // collapse renders first; scroll measures the settled layout 60ms later
     Store.save(state); return true; }
-  const _at=e.target.closest('[data-fgacttimer]'); if(_at && f.active && f.active.activation){ const acts=F_ACTIVATIONS[f.active.activation]||[]; const i=+_at.dataset.fgacttimer; const x=acts[i];
+  const _at=e.target.closest('[data-fgacttimer]'); if(_at && f.active && f.active.activation){ const acts=fgActs(f.active.activation); const i=+_at.dataset.fgacttimer; const x=acts[i];
     if(x){ fgTimerOpen(x[0], fgParseSecs(x[1])||30, false, [5,10], null); fgTimer.hold=true; fgTimerStart(); } return true; }
   const _bt=e.target.closest('[data-fgblocktoggle]'); if(_bt && f.active){ const bi=+_bt.dataset.fgblocktoggle; const b=f.active.blocks[bi]; if(b){ const _bd=b.exercises.every(x=>x.sets.every(st=>st.done)); const cur=(bi in fgBlockCollapse)?fgBlockCollapse[bi]:_bd; fgBlockCollapse[bi]=!cur; renderForgeSession(); } return true; }
   if(e.target.closest('[data-fgvoicehf]')){ vxHFStart(); return true; }
@@ -4511,6 +4644,8 @@ function forgeOnClick(e){ const f=fgState();
 }
 function forgeOnChange(e){ const f=fgState(), a=f.active, id=e.target.id;
   if(id==='fgTravel'){ f.travel=e.target.checked; commit(); return true; }
+  if(id==='fgCareBack'||id==='fgCareGroin'){ f.care=f.care||{}; f.care[id==='fgCareBack'?'back':'groin']=!!e.target.checked; commit(); return true; }
+  if(id==='fgWalkGoal'){ f.walkGoal=Math.max(1,Math.min(14,+e.target.value||5)); commit(); return true; }
   if(!a) return false;
   if(e.target.dataset&&e.target.dataset.fgfeel!=null){ renderForgeSession(); if(fgAllDone()) fgScrollNext(); Store.save(state); return true; }
   if(id==='fgCircuit'){ a.circuitName=e.target.value; renderForgeSession(); Store.save(state); return true; }
@@ -4518,7 +4653,7 @@ function forgeOnChange(e){ const f=fgState(), a=f.active, id=e.target.id;
   if(id==='fgSurface'){ a.surface=e.target.value; Store.save(state); return true; }
   if(id==='fgRoute'){ a.route=e.target.value; Store.save(state); return true; }
   if(id==='fgSport'){ a.sport=e.target.value; Store.save(state); return true; }
-  if(id==='fgRecMode'){ a.mode=e.target.value; Store.save(state); return true; }
+  if(id==='fgRecMode'){ a.mode=e.target.value; a.activation=F_ACTIVATIONS[a.mode]?a.mode:null; a.actDone={}; renderForgeSession(); Store.save(state); return true; }
   return false;
 }
 function forgeOnInput(e){ const f=fgState(), a=f.active, t=e.target; if(!a) return false;
@@ -4561,7 +4696,9 @@ function renderForgePicker(){ const f=fgState(); const dots=forgeDots(f.sessions
     +'<div class="fg-ex-note" style="margin:4px 2px 0">🔁 Rotation '+String.fromCharCode(65+fgMonthIdx(3))+' of A-D — ⚓ main lifts stay put so the weight keeps climbing; accessories &amp; skill work refresh on the 1st of each month</div>';
   try{ const _y=dayShift(today(),-1); const _al=state.training.alchemy; if(_al&&_al.days&&(_al.days[_y]||[]).length&&!_al.history[_y]){ h+='<div class="fg-fuel-note">🍽 Yesterday\u2019s fuel went unsealed — if you ran light, favour a moderate day.</div>'; } }catch(e){}
   h+='<label class="fg-travel"><input type="checkbox" id="fgTravel"'+(f.travel?' checked':'')+'> ✈️ Travel mode — bodyweight + bands only</label>';
-  const blue=Object.keys(dots).find(k=>dots[k]==='blue');
+  h+=fgCareHtml();
+  if(f.focus==='Rebuild') h+=fgPlanCardHtml();
+  const blue=fgNextKey(f,dots);
   const fams=[]; F_TYPES.forEach(t=>{ if(t.kind==='lift'&&fams.indexOf(t.fam)<0) fams.push(t.fam); });
   h+='<div class="fg-types">'+fams.map(fam=>{ const vr=fgNextVariant(fam); const key=fam+' '+vr; const ty=fgTypeDef(key); const c=dots[key]||'green';
     return '<button class="fg-type'+(c==='blue'?' rec':'')+'" data-fgstart="'+key+'"><span class="fg-type-ic">'+ty.icon+'</span><span class="fg-type-main"><span class="fg-type-key">'+fam+'</span><span class="fg-type-sub">'+esc(ty.sub)+'</span></span>'
@@ -4571,19 +4708,20 @@ function renderForgePicker(){ const f=fgState(); const dots=forgeDots(f.sessions
   h+='<div class="fg-legend">'+(blue?'<b class="d-bluetext">● Do this next: '+esc(blue)+'</b>':'<span class="proto-empty" style="padding:0;border:none;background:none">Tap a session to begin.</span>')+'</div>';
   el.innerHTML=h;
 }
-function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active; const el=document.getElementById('forge-session'); if(!el) return; if(!a){ f.screen='picker'; renderForge(); return; }
-  if(!fgAllDone()) fgArmForNext();   // no timer UI once the workout is fully checked
-  let _sTot=0,_sDon=0; a.blocks.forEach(b=>b.exercises.forEach(e=>e.sets.forEach(st=>{ _sTot++; if(st.done)_sDon++; }))); const _sEn=fgDayEnergy(a.type);
-  let h='<div class="fg-sess-head"><button class="iconbtn" id="fgBack">‹</button><div><div class="fg-sess-title">'+esc(a.type)+(f.travel&&a.kind==='lift'?' · Travel':'')+'</div><div class="fg-sess-sub">'+esc(fgTypeDef(a.type).sub)+'</div></div><div class="fg-sess-stats"><b>'+_sDon+'/'+_sTot+'</b> sets'+(_sEn?'<span>⚡ '+_sEn+'</span>':'')+'</div></div>'+'<div id="fgTimerBar" class="fg-timer-bar'+(fgTimerMin?' mini':'')+'">'+fgTimerBarHTML()+'</div>';
-  if(a.kind==='lift'){
-    if(a.activation){ const acts=F_ACTIVATIONS[a.activation]||[]; a.actDone=a.actDone||{};
+function fgActHtml(a,title){ let h=''; const acts=fgActs(a.activation); a.actDone=a.actDone||{};
       const doneN=acts.reduce((x,_,i)=>x+(a.actDone[i]?1:0),0), allAct=acts.length>0&&doneN===acts.length;
       const aOpen=(a.actOpen!=null)?!!a.actOpen:!allAct;
       const nextAct=acts.findIndex((_,i)=>!a.actDone[i]);
-      h+='<div class="fg-activation'+(aOpen?' open':'')+'"><div class="fg-act-head" data-fgactivation="1"><span>⚡ Warm-up: '+esc(a.activation)+'</span>'+(allAct?'<span class="fg-block-donebadge">✓ done</span>':'<span class="fg-act-prog">'+doneN+'/'+acts.length+'</span>')+'<span class="fg-act-toggle">'+(aOpen?'▲':'▼')+'</span></div>';
+      h+='<div class="fg-activation'+(aOpen?' open':'')+'"><div class="fg-act-head" data-fgactivation="1"><span>'+title+esc(a.activation)+'</span>'+(allAct?'<span class="fg-block-donebadge">✓ done</span>':'<span class="fg-act-prog">'+doneN+'/'+acts.length+'</span>')+'<span class="fg-act-toggle">'+(aOpen?'▲':'▼')+'</span></div>';
       if(aOpen && acts.length){ h+='<div class="fg-act-list">'+acts.map(function(x,i){ const dn=!!a.actDone[i]; const timed=/\d+\s*s\b|\d+s\//.test(x[1]); const secs=timed?fgParseSecs(x[1]):0;
         return '<div class="fg-act-item'+(dn?' act-done':'')+(i===nextAct?' act-next':'')+'"><span class="fg-act-ex">'+esc(x[0])+'</span><span class="fg-act-target">'+esc(x[1])+'</span>'+(timed?'<button class="fg-act-timer" data-fgacttimer="'+i+'">⏱ '+secs+'s</button>':'')+'<button class="fg-set-check fg-act-check'+(dn?' done':'')+'" data-fgactdone="'+i+'">'+(dn?'\u2713':'')+'</button></div>'; }).join('')+'</div>'; }
-      h+='</div>'; }
+      h+='</div>'; return h; }
+function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active; const el=document.getElementById('forge-session'); if(!el) return; if(!a){ f.screen='picker'; renderForge(); return; }
+  if(!fgAllDone()) fgArmForNext();   // no timer UI once the workout is fully checked
+  let _sTot=0,_sDon=0; (a.blocks||[]).forEach(b=>b.exercises.forEach(e=>e.sets.forEach(st=>{ _sTot++; if(st.done)_sDon++; }))); const _sEn=fgDayEnergy(a.type);
+  let h='<div class="fg-sess-head"><button class="iconbtn" id="fgBack">‹</button><div><div class="fg-sess-title">'+esc(a.type)+(f.travel&&a.kind==='lift'?' · Travel':'')+'</div><div class="fg-sess-sub">'+esc(fgTypeDef(a.type).sub)+'</div></div><div class="fg-sess-stats"><b>'+_sDon+'/'+_sTot+'</b> sets'+(_sEn?'<span>⚡ '+_sEn+'</span>':'')+'</div></div>'+'<div id="fgTimerBar" class="fg-timer-bar'+(fgTimerMin?' mini':'')+'">'+fgTimerBarHTML()+'</div>';
+  if(a.kind==='lift'){
+    if(a.activation) h+=fgActHtml(a,'⚡ Warm-up: ');
     a.blocks.forEach((b,bi)=>{ const _be=b.exercises.reduce((x,e)=>x+(e.e||0),0);
       const _bd=b.exercises.every(x=>x.sets.every(st=>st.done));
       const _col=(bi in fgBlockCollapse)?fgBlockCollapse[bi]:_bd;
@@ -4597,13 +4735,15 @@ function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active;
   } else if(a.kind==='circuit'){ h+='<div class="fg-field"><label>Circuit</label><select id="fgCircuit" class="qsel">'+F_CIRCUITS.map(c=>'<option'+(a.circuitName===c.name?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div>';
     const cd=F_CIRCUITS.find(c=>c.name===a.circuitName); if(cd) h+='<div class="fg-circuit-info">'+esc(cd.work)+' · '+esc(cd.rounds)+' rounds · '+esc(cd.equip)+'<div class="fg-ex-note">'+cd.seq.map(x=>esc(x.ex)).join(' → ')+'</div></div>';
     h+='<div class="fg-field"><label>Rounds completed</label><input id="fgRounds" inputmode="numeric" value="'+esc(a.rounds)+'" placeholder="e.g. 3"></div>';
-  } else if(a.kind==='cardio'){ h+='<div class="fg-field"><label>Mode</label><select id="fgMode" class="qsel">'+F_CARDIO_MODES.map(m=>'<option'+(a.mode===m.key?' selected':'')+'>'+m.key+'</option>').join('')+'</select></div>';
+  } else if(a.kind==='cardio'){ if(fgCareOn('groin')&&(a.mode==='Run'||a.mode==='Sprints')) h+='<div class="fg-care-safe">🩹 Groin care is on — runs &amp; sprints are paused. Walk today; switch Groin care off on the Forge screen once it feels better.</div>';
+    h+='<div class="fg-field"><label>Mode</label><select id="fgMode" class="qsel">'+F_CARDIO_MODES.map(m=>'<option'+(a.mode===m.key?' selected':'')+'>'+m.key+'</option>').join('')+'</select></div>';
     if(a.mode==='Sprints'){ h+='<div class="fg-row2"><div class="fg-field"><label>Intervals</label><input id="fgIntervals" inputmode="numeric" value="'+esc(a.intervals)+'"></div><div class="fg-field"><label>Surface</label><select id="fgSurface" class="qsel">'+F_SPRINT_SURFACES.map(s=>'<option'+(a.surface===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div></div>'; }
     else { h+='<div class="fg-row2"><div class="fg-field"><label>Distance (km)</label><input id="fgDist" inputmode="decimal" value="'+esc(a.dist)+'"></div><div class="fg-field"><label>Time (min)</label><input id="fgTime" inputmode="decimal" value="'+esc(a.time)+'"></div></div>';
       if(a.mode==='Ruck') h+='<div class="fg-field"><label>Pack weight (lb)</label><input id="fgWeight" inputmode="decimal" value="'+esc(a.weight)+'"></div>';
       h+='<div class="fg-field"><label>Route</label><select id="fgRoute" class="qsel">'+F_ROUTES.map(r=>'<option'+(a.route===r?' selected':'')+'>'+r+'</option>').join('')+'</select></div>'; }
   } else if(a.kind==='sport'){ h+='<div class="fg-field"><label>Sport</label><select id="fgSport" class="qsel">'+F_SPORTS.map(s=>'<option'+(a.sport===s?' selected':'')+'>'+s+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>';
-  } else if(a.kind==='recovery'){ h+='<div class="fg-field"><label>Mode</label><select id="fgRecMode" class="qsel">'+F_RECOVERY_MODES.map(m=>'<option'+(a.mode===m?' selected':'')+'>'+m+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>'; }
+  } else if(a.kind==='recovery'){ if(a.activation){ h+=fgActHtml(a,'🧘 '); if(a.activation==='Back Relief Flow') h+='<div class="fg-care-safe">Pain-free range only. Stop any move that sends pain further down the leg. New numbness, leg weakness, or bladder/bowel changes → see a doctor promptly.</div>'; }
+    h+='<div class="fg-field"><label>Mode</label><select id="fgRecMode" class="qsel">'+F_RECOVERY_MODES.map(m=>'<option'+(a.mode===m?' selected':'')+'>'+m+'</option>').join('')+'</select></div><div class="fg-field"><label>Duration (min)</label><input id="fgDuration" inputmode="numeric" value="'+esc(a.duration)+'"></div>'; }
   h+='<div class="fg-field" id="fgRateRow"><label>How did it feel?<span class="fg-feel-hint">0 easy · 5 maxed</span></label>'+fgFeelSlider('phys','🔥 Body',a.feelPhys)+fgFeelSlider('mind','🧠 Mind',a.feelMind)+'</div>';
   h+='<div class="fg-field"><label>Note</label><input id="fgNote" value="'+esc(a.note||'')+'" placeholder="optional" maxlength="80"></div>';
   h+='<button class="btn-solid fuel-primary" id="fgComplete">✓ Complete session</button>';
@@ -4613,7 +4753,8 @@ function renderForgeSession(){ _fgNextCache=null; const f=fgState(), a=f.active;
 function renderForgeDashboard(){ const f=fgState(); const el=document.getElementById('forge-dashboard'); if(!el) return; const sessions=f.sessions||[];
   const wk=sessions.filter(s=>s.date && fgTypeDef(s.type) && fgTypeDef(s.type).counts && fgDaysAgo(s.date)>=0 && fgDaysAgo(s.date)<7).length;
   let h='<div class="fg-sess-head"><button class="iconbtn" id="fgDashBack">‹</button><div class="fg-sess-title">Dashboard</div></div>';
-  h+='<div class="fg-week"><div class="fg-week-n">'+wk+' / '+F_WEEKLY_TARGET+'</div><div class="fg-week-lab">lifts this week</div></div>';
+  h+='<div class="fg-week"><div class="fg-week-n">'+wk+' / '+fgWeeklyTarget()+'</div><div class="fg-week-lab">lifts this week</div></div>';
+  { const _p=fgWeekPlan(sessions); h+='<div class="fg-week"><div class="fg-week-n">'+_p.walks+' / '+_p.walkGoal+'</div><div class="fg-week-lab">walks this week'+(_p.walkMin?' · '+_p.walkMin+' min':'')+'</div></div>'; }
   const recent=sessions.filter(s=>s.date).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
   h+='<div class="fg-block-lab">Recent sessions</div>';
   if(!recent.length) h+='<div class="proto-empty">No sessions logged yet — pick one and complete it.</div>';
@@ -4679,6 +4820,7 @@ function fuelTargets(){ const t=fuelState().targets||{}; return { cal:+t.cal||NU
    eases calories & carbs while holding protein, Sport adds fuel for performance.
    This is the cross-organ wire — Alchemy reads state.training.forge.focus. */
 const F_FOCUS_MACROS={
+  Rebuild:      { cal:0.95, p:1.05, c:0.90, f:1.00, fib:1.05 },
   Strength:     { cal:1.00, p:1.00, c:1.00, f:1.00, fib:1.00 },
   Cardio:       { cal:1.05, p:1.00, c:1.18, f:0.92, fib:1.05 },
   Conditioning: { cal:1.03, p:1.00, c:1.10, f:0.96, fib:1.03 },
@@ -4700,8 +4842,8 @@ function trainingDayContext(){
   if(done.length) return { id:'train', label:'Training day · '+done.map(x=>x.type).join(' + '), done:true, energy:0 };
   if(f.active){ const E=fgDayEnergy(f.active.type);
     return { id:(E>=180?'heavy':'train'), label:(E>=180?'Heavy training day':'Training day')+' · '+f.active.type+' (in progress)', done:false, energy:E }; }
-  try{ const dots=forgeDots(f.sessions,f.focus); const blue=Object.keys(dots).find(k=>dots[k]==='blue');
-    if(blue && blue!=='Recovery'){ const E=fgDayEnergy(blue);
+  try{ const dots=forgeDots(f.sessions,f.focus); const blue=fgNextKey(f,dots);
+    if(blue && blue!=='Recovery' && blue!=='Walk' && blue!=='Back Relief'){ const E=fgDayEnergy(blue);
       return { id:(E>=180?'heavy':'train'), label:'Planned · '+blue, done:false, energy:E, planned:true }; }
   }catch(e){}
   return { id:'rest', label:'Rest day', done:false, energy:0 };
@@ -5336,6 +5478,9 @@ function migrateState(){
     if(fo.active===undefined) fo.active=null;
     if(!fo.history||typeof fo.history!=='object') fo.history={};
     if(fo.program) delete fo.program; if(fo.day) delete fo.day;
+    if(!fo.care||typeof fo.care!=='object') fo.care={back:true,groin:true};
+    if(typeof fo.walkGoal!=='number') fo.walkGoal=5;
+    if(!fo._rebuild){ fo.focus='Rebuild'; fo._rebuild=1; }
   })();
   (function(){ const a=state.training && state.training.alchemy; if(!a) return;
     const o=a.targets||{};
