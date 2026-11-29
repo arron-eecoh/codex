@@ -11,8 +11,20 @@ module.exports = async function(C){
 
   // ---- theming: defaults ----
   C.s=baseState(); C.migrateState();
-  ok('migrate sets default theme homestead', C.s.theme && C.s.theme.id==='homestead');
-  ok('L() serves homestead words', C.L('token')==='Fallow' && C.L('tokenIcon')==='🌾');
+  ok('migrate sets the default theme to Pulse', C.s.theme && C.s.theme.id==='pulse' && C.s.themeV2===1);
+  ok('L() serves Pulse words', C.L('seal_cta')==='Lock in today’s fuel');
+  C.s=baseState(); C.s.theme={id:'homestead'}; C.migrateState();
+  ok('one-time refresh moves the old default (Homestead) to Pulse', C.s.theme.id==='pulse');
+  C.s.theme={id:'homestead'}; C.migrateState();
+  ok('choosing Homestead again afterwards sticks', C.s.theme.id==='homestead');
+  ok('L() serves homestead words when chosen', C.L('token')==='Fallow' && C.L('tokenIcon')==='🌾');
+  C.s=baseState(); C.s.theme={id:'mythic'}; C.migrateState();
+  ok('a non-default theme choice is never overridden', C.s.theme.id==='mythic');
+  ok('every preset ships an --ember-rgb companion so accent tints follow the theme', Object.keys(C.THEMES).filter(k=>C.THEMES[k].vars['--ember']).every(k=>!!C.THEMES[k].vars['--ember-rgb']));
+  ok('Pulse defines the full palette + its own display font', ['--bg','--panel','--panel2','--line','--ink','--ember','--ember-rgb','--on-ember','--ok-rgb','--danger-rgb','--font-display'].every(v=>!!C.THEMES.pulse.vars[v]) && /Inter/.test(C.THEMES.pulse.vars['--font-display']));
+  const srcT=require('fs').readFileSync(global.__APPFILE,'utf8');
+  ok('no hard-coded gold tints or Cinzel left in styles (all via variables)', !/rgba\(217,164,65,/.test(srcT) && srcT.split('\n').filter(l=>/Cinzel/.test(l)&&!/fonts\.googleapis/.test(l)&&!/--font-display:'Cinzel'/.test(l)).length===0);
+  ok('switching themes clears every theme variable (no colour leaks)', /Object\.values\(THEMES\)\.forEach\(th=>Object\.keys\(th\.vars\|\|\{\}\)/.test(srcT));
 
   // ---- preset switch: words change, data does not ----
   const before=JSON.stringify({habits:C.s.habits,quests:C.s.quests,tokens:C.s.tokens,training:Object.keys(C.s.training)});
