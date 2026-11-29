@@ -54,15 +54,20 @@ module.exports = async function(C){
   C.s.clockOffset=offA;
   ok('Rotation A month serves the original exercise', C.fgResolveSlot(goblet).ex==='Goblet Squat');
   C.s.clockOffset=offB;
-  const rot=C.fgResolveSlot(goblet);
-  ok('Rotation B month serves the alternate, keeping sets + energy', rot.ex==='Heels Elevated Goblet Squat' && rot.sets===3 && rot.e===38);
+  const cos={ex:'Cossack Squats',sets:3,target:'6/side',unit:'reps',note:'x',e:30};
+  const rot=C.fgResolveSlot(cos);
+  ok('Rotation B month serves the accessory alternate, keeping sets + energy', rot.ex==='Lateral Lunge' && rot.sets===3 && rot.e===30);
+  ok('⚓ anchored main lift holds through Rotation B (load keeps progressing)', C.fgResolveSlot(goblet).ex==='Goblet Squat');
+  [1,2,3].forEach(k=>{ C.s.clockOffset=offA; for(let i=0;i<k;i++){ const d=+C.today().slice(8,10); C.s.clockOffset+=33-d; }
+    ok('every anchor holds in rotation '+String.fromCharCode(65+k), C.fgMonthIdx(3)===k && Object.keys(C.F_EX_ANCHORS).every(n=>C.fgResolveSlot({ex:n,sets:3,target:'6-8',unit:'reps',e:30}).ex===n)); });
+  C.s.clockOffset=offB;
   ok('exercise without a pool passes through untouched', C.fgResolveSlot({ex:'Made Up Move',sets:3,target:'5',unit:'reps'}).ex==='Made Up Move');
 
   // rotation flows into a real session build
   C.s=baseState(); C.s.clockOffset=offB;
   await C.forgeStart('Leg A');
   const exNames=C.fgState().active.blocks.flatMap(b=>b.exercises.map(e=>e.ex));
-  ok('Rotation B session builds with alternate exercises', exNames.indexOf('Heels Elevated Goblet Squat')>=0 && exNames.indexOf('Goblet Squat')<0);
+  ok('Rotation B session rotates accessories but keeps the mains', exNames.indexOf('Tuck Jump')>=0 && exNames.indexOf('Broad Jump')<0 && exNames.indexOf('Goblet Squat')>=0 && exNames.indexOf('RFESS')>=0);
   C.forgeCancel();
   C.s=baseState(); C.s.clockOffset=offA;
   await C.forgeStart('Leg A');
